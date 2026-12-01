@@ -33,7 +33,8 @@ While the bot is running, Welcome Committee members can use these slash commands
 | `/welcome unsnooze USER` | Committee | Cancels the snooze early: Returns someone to the rotation. |
 | `/welcome stats` | Anyone | Shows joins, reach-outs, DM replies, intro posts, and posts in other channels for the last 30 days. |
 | `/welcome stats DAYS` | Anyone | Shows the same stats for the last DAYS days. |
-| `/welcome uptime` | Committee | Shows the percent of time the bot has been online over the last 24 hours, 7 days, and 365.25 days, and since January 1. |
+| `/welcome uptime` | Committee | Shows the percent of time the bot has been online over the last 24 hours, 7 days, and 365.25 days, since January 1, and since tracking began. |
+| `/welcome deletemsg MESSAGE` | Committee | Deletes one of the bot's own messages. MESSAGE is a message ID or message link. Looks in the current channel, then the welcome channel, unless the optional CHANNEL is given or the link names one. Leaves no reply behind; errors are shown only to you. A deleted welcome prompt's join still counts in stats and pairs. |
 
 Discord still lists every command for everyone, so a non-committee member who tries a restricted one gets a private "committee members only" reply that nobody else in the channel sees.
 
@@ -259,9 +260,10 @@ The day and hour are the WEEKLY_DAY and WEEKLY_HOUR settings at the top of ncaau
 - **Week** -- the last 7 days
 - **Year** -- the last 365.25 days
 - **2026** (the current year) -- since 12AM January 1, in the local time of the machine running the bot
+- **All Time** -- since tracking began
 
 Once a minute, the bot checks that it's connected to Discord, meaning Discord has answered one of its regular heartbeats within the last 2 minutes. While connected, it notes in memory that it's still up. It writes uptime-log.json every 15 minutes, whenever it goes down or comes back, and when it's shut down cleanly with Ctrl+C or by closing its window. That means a crash or power cut loses at most the last 15 minutes of uptime. Percentages are rounded down, so any downtime at all keeps it from showing 100%.
 
 Coming back after an outage also triggers [downtime recovery](#downtime-recovery), which posts a notice if the bot was offline for 5 minutes or more.
 
-Uptime is only known from when this tracking was added. Until it has run for a full year, the longer spans are measured from when tracking began rather than counting the time before as downtime; the reply notes the start date when that's the case. Sessions older than a year are dropped from the log automatically, so the file stays small. Deleting uptime-log.json restarts tracking from scratch.
+Uptime is only known from when the tracking was added. Until it has run for a full year, the longer spans are measured from when tracking began rather than counting the time before as downtime. The reply always notes the date tracking began. Sessions older than a year are dropped from the log automatically, so the file stays small, but their uptime is kept as a running total so All Time stays accurate. Deleting uptime-log.json restarts tracking from scratch.

@@ -73,10 +73,15 @@ function saveData() {
 // ---- Uptime log ----
 // Kept apart from welcome-data.json since it's rewritten much more often.
 // Each session is [start, end] in ms: a stretch the bot was connected to Discord.
-let uptime = { trackingSince: null, sessions: [] };
+// droppedUpMs is the total uptime of sessions since dropped from the log, kept for the all-time figure.
+let uptime = { trackingSince: null, sessions: [], droppedUpMs: 0 };
 try {
   const loaded = JSON.parse(fs.readFileSync(UPTIME_FILE, 'utf8'));
-  uptime = { trackingSince: loaded.trackingSince ?? null, sessions: loaded.sessions ?? [] };
+  uptime = {
+    trackingSince: loaded.trackingSince ?? null,
+    sessions: loaded.sessions ?? [],
+    droppedUpMs: loaded.droppedUpMs ?? 0,
+  };
 } catch {
   // First run, or unreadable. Tracking starts now.
 }
@@ -204,7 +209,17 @@ const welcomeCommand = new SlashCommandBuilder()
   )
   .addSubcommand((sub) =>
     sub.setName('uptime')
-      .setDescription("Shows the percent of time the bot has been online over the last day, week, year.")
+      .setDescription("Shows the percent of time the bot has been online over the last day, week, year, and all time.")
+  )
+  .addSubcommand((sub) =>
+    sub.setName('deletemsg')
+      .setDescription("Deletes one of the bot's own messages, by message ID or message link.")
+      .addStringOption((opt) =>
+        opt.setName('message').setDescription('Message ID, or the message link (right-click the message > Copy Message ID/Link).').setRequired(true)
+      )
+      .addChannelOption((opt) =>
+        opt.setName('channel').setDescription('Channel the message is in. (Default: this channel, then the welcome channel.)')
+      )
   );
 
 client.once(Events.ClientReady, async (c) => {
@@ -782,6 +797,58 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await interaction.reply({ content: buildUptimeText() });
     return;
   }
+
+  if (sub === 'deletemsg') {
+    // Accepts a bare ID or a message link (https://discord.com/channels/<guild>/<channel>/<message>).
+    const input = interaction.options.getString('message').trim();
+    const link = input.match(/channels\/(\d+)\/(\d+)\/(\d+)/);
+    const messageId = link ? link[3] : input;
+    if (!/^\d{17,20}$/.test(messageId)) {
+      await interaction.reply({ content: "That doesn't look like a message ID or message link.", ephemeral: true });
+      return;
+    }
+    if (link && link[1] !== GUILD_ID) {
+      await interaction.reply({ content: 'That message link is from a different server.', ephemeral: true });
+      return;
+    }
+
+    // Discord requires every command to get a response, so the bot acknowledges it privately now,
+    // and on success removes that acknowledgement -- leaving nothing behind but the deletion itself.
+    await interaction.deferReply({ ephemeral: true });
+
+    // Where to look: the channel given (or the one in the link), else this channel, then the welcome channel.
+    const chosen = interaction.options.getChannel('channel')?.id ?? (link ? link[2] : null);
+    const channelIds = chosen ? [chosen] : [...new Set([interaction.channelId, CHANNEL_ID])];
+    let message = null;
+    for (const id of channelIds) {
+      const channel = await client.channels.fetch(id).catch(() => null);
+      if (!channel?.isTextBased() || channel.guildId !== GUILD_ID) continue;
+      message = await channel.messages.fetch(messageId).catch(() => null);
+      if (message) break;
+    }
+
+    if (!message) {
+      await interaction.editReply(chosen
+        ? 'Could not find that message in that channel.'
+        : 'Could not find that message here or in the welcome channel. Try again with the `channel` option, or paste the message link instead.');
+      return;
+    }
+    if (message.author.id !== client.user.id) {
+      await interaction.editReply("That message wasn't posted by the bot, so it can't be deleted with this command.");
+      return;
+    }
+
+    try {
+      await message.delete();
+    } catch (e) {
+      console.error('ERROR: Could not delete message:', e);
+      await interaction.editReply('Discord refused to delete that message -- check the bot\'s permissions in that channel.');
+      return;
+    }
+    // A deleted welcome prompt keeps its record, so the join still counts in stats and /welcome pairs.
+    await interaction.deleteReply().catch(() => {});
+    return;
+  }
 });
 
 // ---- Weekly summary ----
@@ -838,8 +905,11 @@ function heartbeat() {
     currentSession = [now, now];
     uptime.sessions.push(currentSession);
     uptime.trackingSince ??= now;
-    // Nothing reports further back than a year, so older sessions are dropped.
-    uptime.sessions = uptime.sessions.filter(([, end]) => end >= now - YEAR_MS - 86400000);
+    // Only All Time reports further back than a year, and it needs just the total, so older
+    // sessions are dropped and their uptime added to it.
+    const cutoff = now - YEAR_MS - 86400000;
+    for (const [s, e] of uptime.sessions) if (e < cutoff) uptime.droppedUpMs += e - s;
+    uptime.sessions = uptime.sessions.filter(([, end]) => end >= cutoff);
     saveUptime();
   }
 }
@@ -849,6 +919,7 @@ function heartbeat() {
 function tick() {
   heartbeat();
   if (outageStart !== null && currentSession) {
+    console.log(`${new Date().toLocaleString()}: Lost the connection to Discord and got it back (down for up to ${howLong(currentSession[0] - outageStart)}).`);
     recoverFromDowntime(client.guilds.cache.get(GUILD_ID)).catch((e) => {
       console.error('ERROR: Downtime recovery failed after a reconnect, so please check manually for any recently missed joins:', e);
     });
@@ -876,7 +947,9 @@ for (const signal of ['SIGINT', 'SIGHUP', 'SIGBREAK', 'SIGTERM']) {
 function uptimePercent(from, now) {
   const start = Math.max(from, uptime.trackingSince ?? now);
   if (start >= now) return 100;
-  let up = 0;
+  // Dropped sessions all ended over a year ago, so only a span reaching back to the start of
+  // tracking includes them.
+  let up = from <= uptime.trackingSince ? uptime.droppedUpMs : 0;
   for (const [s, e] of uptime.sessions) up += Math.max(0, Math.min(e, now) - Math.max(s, start));
   return Math.min(100, (up / (now - start)) * 100);
 }
@@ -894,9 +967,11 @@ function buildUptimeText() {
     `Week: ${pct(now - 7 * 86400000)}`,
     `Year: ${pct(now - YEAR_MS)}`,
     `${nowDate.getFullYear()}: ${pct(yearStart)}`,
+    `All Time: ${pct(uptime.trackingSince ?? now)}`,
   ];
-  if (uptime.trackingSince > now - YEAR_MS) {
-    lines.push(`_Tracking began <t:${Math.floor(uptime.trackingSince / 1000)}:D>, so any span reaching back further is measured from then._`);
+  // All Time is measured from here, as are the other spans until tracking has run a full year.
+  if (uptime.trackingSince !== null) {
+    lines.push(`_(Tracking began <t:${Math.floor(uptime.trackingSince / 1000)}:D>.)_`);
   }
   return lines.join('\n');
 }
