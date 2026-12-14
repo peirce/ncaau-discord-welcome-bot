@@ -150,10 +150,15 @@ This is only applicable if the bot is hosted on a Windows computer, but somethin
 - Name: NCAAU Discord Welcome Bot --> Next
 - Trigger: When the computer starts --> Next
 - Action: Start a program --> Next
-- Program/script: D:\Main\activism\NCAAU\discord_bot\ncaau-discord-welcome-bot\launch-bot.bat
+- Program/script: C:\Main\activism\NCAAU\discord_bot\ncaau-discord-welcome-bot\launch-bot.bat
 - Next --> Finish
+- Click on Task Scheduler Library in the navigation pane
 - Right-click the new task --> Properties
 - General tab --> check "Run whether user is logged on or not"
+- Settings tab --> checkmark "Allow task to be run on demand"
+- Settings tab --> checkmark "Run task as soon as possible after a scheduled start is missed"
+- Settings tab --> checkmark "If the task fails, restart every 15 minutes" (or whatever interval you want)
+- Settings tab --> uncheckmark "Stop the task if it runs longer than 3 days"
 - OK (Windows will prompt for your password.)
 
 To test it without rebooting:
