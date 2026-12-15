@@ -165,6 +165,16 @@ To test it without rebooting:
 
 - Task Scheduler --> left panel --> Task Scheduler Library --> Right-click the task --> Run
 
+A task started this way runs hidden, with no console window.
+
+## Only one copy runs at a time
+
+If the bot is already running on the computer, starting it again (from launch-bot.bat, Task Scheduler, or anything else) prints "The welcome-bot is already running on this computer" and quits. Two copies would welcome every newcomer twice, post the weekly summary twice, and overwrite each other's data files.
+
+It works by holding a local port (LOCK_PORT in .env, normally 47823) for as long as it runs. Windows frees the port the moment the bot stops, even after a crash or power cut, so there's never a lock to clear by hand. If some other program ever needs that port, change LOCK_PORT in .env to another one, such as 47824.
+
+If that message appears and there's no bot window anywhere, the running copy is a hidden one that Task Scheduler started. To stop it, find the task in Task Scheduler and choose End. If the bot keeps running after that, open Task Manager --> Details, sort by Name, and end node.exe. (Ending it may need admin rights.)
+
 ## Downtime recovery
 
 A join only reaches the bot as a live event. If the bot is offline then anyone who joins during that window is never announced and never written to the data file.

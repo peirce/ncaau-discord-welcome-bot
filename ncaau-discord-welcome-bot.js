@@ -1,5 +1,6 @@
 
 const fs = require('node:fs');
+const net = require('node:net');
 const {
   Client, GatewayIntentBits, Events, Partials, SlashCommandBuilder, MessageType, SystemChannelFlagsBitField, Status,
 } = require('discord.js');
@@ -10,6 +11,7 @@ const GUILD_ID    = process.env.GUILD_ID;    // NCAAU Discord SERVER id
 const CHANNEL_ID  = process.env.CHANNEL_ID;  // 👋-welcome-committee CHANNEL id
 const ROLE_ID     = process.env.ROLE_ID;     // Welcome Committee ROLE id
 const INTRO_ID    = process.env.INTRO_CHANNEL_ID; // 👋-introductions CHANNEL id (optional -- blank turns the watch off)
+const LOCK_PORT   = Number(process.env.LOCK_PORT); // Local port that keeps a second copy of the bot from starting
 const STATE_FILE  = './welcome-data.json';
 const UPTIME_FILE = './uptime-log.json';
 const WEEKLY_DAY  = 1;  // Weekly summary day: 0=Sun, 1=Mon ... 6=Sat
@@ -21,11 +23,15 @@ const CATCHUP_MAX  = 10; // Announce at most this many missed joins at once, so 
 const DOWNTIME_NOTICE_MINUTES = 5; // Post a "back online" notice after being offline at least this long (0 turns it off)
 // ----------------------------------------
 
-for (const [name, value] of Object.entries({ DISCORD_TOKEN: TOKEN, GUILD_ID, CHANNEL_ID, ROLE_ID })) {
+for (const [name, value] of Object.entries({ DISCORD_TOKEN: TOKEN, GUILD_ID, CHANNEL_ID, ROLE_ID, LOCK_PORT: process.env.LOCK_PORT })) {
   if (!value) {
     console.error(`ERROR: ${name} is missing from .env`);
     process.exit(1);
   }
+}
+if (!Number.isInteger(LOCK_PORT) || LOCK_PORT < 1 || LOCK_PORT > 65535) {
+  console.error(`ERROR: LOCK_PORT in .env must be a whole number from 1 to 65535 (it's "${process.env.LOCK_PORT}")`);
+  process.exit(1);
 }
 
 const REACHED_OUT      = '✅'; // U+2705
@@ -976,4 +982,27 @@ function buildUptimeText() {
   return lines.join('\n');
 }
 
-client.login(TOKEN);
+// ---- One copy at a time ----
+// A second copy would welcome every newcomer again, post the weekly summary again, and overwrite
+// the first copy's data files with its own. So before logging in, each copy claims LOCK_PORT on
+// this computer. Only one process can hold a port, and the OS frees it the moment that process
+// ends, even after a crash or power cut, so there's never a stale lock to clear by hand.
+// Nothing ever connects to the port. It's only held.
+const lock = net.createServer();
+lock.on('error', (e) => {
+  if (lock.listening) return; // the port is already ours, so this is not about startup
+  if (e.code === 'EADDRINUSE') {
+    console.error(
+      'ERROR: The welcome-bot is already running on this computer, so this copy is quitting.\n'
+      + '  If you can\'t find it, it may have been started by Task Scheduler, which runs it hidden.\n'
+      + `  (Or another program is using port ${LOCK_PORT}. If so, set LOCK_PORT in .env to a different port.)`,
+    );
+    process.exit(1);
+  }
+  // Anything else means the check itself failed, not that another copy is running. Better to run
+  // unchecked than to keep the bot offline over it.
+  console.error('WARNING: Could not check whether another copy of the bot is running. Starting anyway:', e);
+  client.login(TOKEN);
+});
+lock.listen(LOCK_PORT, '127.0.0.1', () => client.login(TOKEN));
+lock.unref(); // holding the port shouldn't keep the process alive by itself

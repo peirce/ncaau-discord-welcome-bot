@@ -1,6 +1,6 @@
 {
   "name": "ncaau-discord-welcome-bot",
-  "version": "0.0.9",
+  "version": "1.0.0",
   "description": "NCAAU Discord welcome committee bot.",
   "main": "ncaau-discord-welcome-bot.js",
   "scripts": {
