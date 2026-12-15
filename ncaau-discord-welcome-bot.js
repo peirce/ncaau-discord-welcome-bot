@@ -873,12 +873,13 @@ async function maybePostWeekly() {
 
 // ---- Uptime ----
 // Once a minute, while connected, the bot stretches the current session's end to now, in memory.
-// The log is written to disk every 15 minutes, whenever a session starts or ends, and on a clean
-// shutdown, so a crash loses at most the last 15 minutes of uptime.
+// The log is written to disk every 3 minutes, whenever a session starts or ends, and on a clean
+// shutdown, so a crash, power cut or Windows restart loses at most the last 3 minutes of uptime.
+// (A Windows restart counts: the shutdown save below doesn't happen when Windows signs out or shuts down.)
 // A session ends when the connection drops, or when a check comes much later than scheduled (the
 // host slept), so downtime isn't counted as uptime.
 const TICK_MS = 60 * 1000;
-const SAVE_MS = 15 * 60 * 1000;
+const SAVE_MS = 3 * 60 * 1000;
 const YEAR_MS = 365.25 * 86400000;
 let currentSession = null;
 // When the latest outage began: the end of the last session before it. It starts as the end of the
@@ -939,7 +940,7 @@ async function recoverFromDowntime(guild) {
 }
 
 // A clean shutdown (Ctrl+C, or closing the console window) records when it stopped, so the log
-// doesn't lose the time since the last 15-minute save.
+// doesn't lose the time since the last 3-minute save.
 for (const signal of ['SIGINT', 'SIGHUP', 'SIGBREAK', 'SIGTERM']) {
   process.on(signal, () => {
     heartbeat();

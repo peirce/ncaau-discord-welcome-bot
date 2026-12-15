@@ -183,7 +183,7 @@ Every time the bot starts and whenever it comes back after losing its connection
 
 A recovery join is handled just like a live one, plus one extra line saying it was missed and how long ago the person joined.
 
-If the bot was offline for 5 minutes or more (DOWNTIME_NOTICE_MINUTES), it posts a Back online message saying roughly how long it was down and since when, even if there's nothing to catch up on. How long it was down comes from the uptime log (see [Uptime](#uptime)). After a crash, the log may be up to one save behind (configurable, 15 minutes). Shorter outages aren't announced.
+If the bot was offline for 5 minutes or more (DOWNTIME_NOTICE_MINUTES), it posts a Back online message saying roughly how long it was down and since when, even if there's nothing to catch up on. How long it was down comes from the uptime log (see [Uptime](#uptime)). After a crash, power cut or Windows restart, the log may be up to one save behind (configurable, 3 minutes). Shorter outages aren't announced.
 
 Before a batch of missed joins, the bot posts one line saying how many it's catching up on. If there's nothing to catch up on and the outage was too short for a notice, it posts nothing at all and just notes it in the console.
 
@@ -277,7 +277,7 @@ The day and hour are the WEEKLY_DAY and WEEKLY_HOUR settings at the top of ncaau
 - **2026** (the current year) -- since 12AM January 1, in the local time of the machine running the bot
 - **All Time** -- since tracking began
 
-Once a minute, the bot checks that it's connected to Discord, meaning Discord has answered one of its regular heartbeats within the last 2 minutes. While connected, it notes in memory that it's still up. It writes uptime-log.json every 15 minutes, whenever it goes down or comes back, and when it's shut down cleanly with Ctrl+C or by closing its window. That means a crash or power cut loses at most the last 15 minutes of uptime. Percentages are rounded down, so any downtime at all keeps it from showing 100%.
+Once a minute, the bot checks that it's connected to Discord, meaning Discord has answered one of its regular heartbeats within the last 2 minutes. While connected, it notes in memory that it's still up. It writes uptime-log.json every 3 minutes, whenever it goes down or comes back, and when it's shut down cleanly with Ctrl+C or by closing its window. That means a crash, power cut or Windows restart loses at most the last 3 minutes of uptime. (A Windows restart, such as one for updates, doesn't count as a clean shutdown: the bot doesn't get to save when Windows signs out or shuts down.) Percentages are rounded down, so any downtime at all keeps it from showing 100%.
 
 Coming back after an outage also triggers [downtime recovery](#downtime-recovery), which posts a notice if the bot was offline for 5 minutes or more.
 
